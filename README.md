@@ -37,7 +37,13 @@ Copy-Item config.example.json config.json
 ```
 
 - `searchRoots`: uma ou mais pastas (caminhos UNC `\\servidor\share` ou locais `C:\...`).
-- `indexFile`: nome do arquivo de catálogo gerado (padrão `indice.csv`).
+- `indexFile`: nome do arquivo CSV (padrão `indice.csv`), sem caminho ou pasta.
+
+O catálogo, o backup e os arquivos parciais ficam em
+`%LOCALAPPDATA%\NetworkFolderSearch`, com acesso restrito à conta atual e ao
+sistema. Agende a atualização na mesma conta que usa a busca. Para migrar uma
+instalação anterior, gere o índice novo e revise as cópias antigas junto ao
+script, sobretudo se a pasta era compartilhada.
 
 ## Uso
 

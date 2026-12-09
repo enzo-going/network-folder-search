@@ -5,6 +5,7 @@
 # ============================================================
 
 $ErrorActionPreference = 'SilentlyContinue'
+. (Join-Path $PSScriptRoot 'Indice-Local.ps1')
 
 # --- Nome do catalogo pode vir de config.json (nao versionado); padrao 'indice.csv' ---
 $configPath = Join-Path $PSScriptRoot 'config.json'
@@ -13,7 +14,8 @@ if (Test-Path -LiteralPath $configPath) {
     $cfg = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
     if ($cfg.indexFile) { $indexName = $cfg.indexFile }
 }
-$indice   = Join-Path $PSScriptRoot $indexName
+$pastaCatalogo = Get-PastaCatalogoLocal
+$indice   = Get-CaminhoCatalogoLocal $pastaCatalogo $indexName
 $atualiza = Join-Path $PSScriptRoot 'Atualizar-Indice.ps1'
 
 # --- Grupos de tipo: digite a palavra antes do termo para filtrar ---
@@ -68,7 +70,7 @@ function Cabecalho {
     if ($script:idade.TotalHours -ge 48) {
         Write-Host "  ATENCAO: catalogo com mais de 2 dias. Digite !r para atualizar." -ForegroundColor Yellow
     }
-    if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'indice.parcial.csv')) {
+    if (Test-Path -LiteralPath (Join-Path $pastaCatalogo 'indice.parcial.csv')) {
         Write-Host "  AVISO: a ultima atualizacao ficou incompleta (indice.parcial.csv) e foi descartada." -ForegroundColor Yellow
     }
 }

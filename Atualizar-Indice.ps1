@@ -9,6 +9,7 @@
 # sao esperados e tratados item a item. O que NAO pode passar despercebido e a
 # falha ao gravar o catalogo, entao a gravacao usa -ErrorAction Stop.
 $ErrorActionPreference = 'SilentlyContinue'
+. (Join-Path $PSScriptRoot 'Indice-Local.ps1')
 
 # --- Pastas a catalogar: lidas de config.json (nao versionado). Veja config.example.json. ---
 $configPath = Join-Path $PSScriptRoot 'config.json'
@@ -27,10 +28,11 @@ if (-not $pastas -or $pastas.Count -eq 0) {
 # --- Pastas a IGNORAR (lixo tecnico que so atrapalha a busca). Edite a vontade. ---
 $ignorarPastas = @('node_modules','.git','.svn','.cache','$recycle.bin','__pycache__')
 
-$destino = Join-Path $PSScriptRoot $indexFile
-$tmp     = Join-Path $PSScriptRoot ("indice.tmp.$PID.csv")   # unico por processo
-$parcial = Join-Path $PSScriptRoot 'indice.parcial.csv'
-$backup  = Join-Path $PSScriptRoot 'indice.anterior.csv'
+$pastaCatalogo = Get-PastaCatalogoLocal
+$destino = Get-CaminhoCatalogoLocal $pastaCatalogo $indexFile
+$tmp     = Join-Path $pastaCatalogo ("indice.tmp.$PID.csv")   # unico por processo
+$parcial = Join-Path $pastaCatalogo 'indice.parcial.csv'
+$backup  = Join-Path $pastaCatalogo 'indice.anterior.csv'
 
 # --- Percorre uma raiz "podando" pastas de lixo e evitando loops (reparse points) ---
 function Percorrer([string]$raiz, [string[]]$ignorar) {
@@ -72,8 +74,11 @@ $falhou    = @()
 
 # Temporarios de execucoes que foram interrompidas a forca (o bloco finally nao
 # roda quando o processo e morto). Sao inuteis e so ocupam ~40 MB cada.
-Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'indice.tmp.*.csv' -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -ne $tmp } |
+Get-ChildItem -LiteralPath $pastaCatalogo -Filter 'indice.tmp.*.csv' -ErrorAction SilentlyContinue |
+    Where-Object {
+        $_.Name -match '^indice\.tmp\.(\d+)\.csv$' -and
+        -not (Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue)
+    } |
     ForEach-Object {
         Write-Host ("  Removendo temporario abandonado: {0}" -f $_.Name) -ForegroundColor DarkGray
         Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
