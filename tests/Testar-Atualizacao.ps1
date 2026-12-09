@@ -12,7 +12,10 @@ $ErrorActionPreference = 'Stop'
 
 $origem = Join-Path (Split-Path $PSScriptRoot -Parent) 'Atualizar-Indice.ps1'
 $base   = Join-Path ([IO.Path]::GetTempPath()) ('buscador-teste-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-$app    = Join-Path $base 'app'    # copia do script; o catalogo nasce aqui
+$app    = Join-Path $base 'app'
+$localAppDataAnterior = $env:LOCALAPPDATA
+$env:LOCALAPPDATA = Join-Path $base 'local'
+$pastaCatalogo = Join-Path $env:LOCALAPPDATA 'NetworkFolderSearch'
 $raiz   = Join-Path $base 'rede'   # faz o papel da pasta de rede
 $fora   = Join-Path $base 'fora'   # alvo de um ponto de juncao: nao pode entrar
 $juncao = Join-Path $raiz 'atalho'
@@ -50,20 +53,21 @@ function Arquivo([string]$relativo) {
 # A virgula impede o PowerShell de desfazer o array na volta: com uma linha so,
 # viria um PSCustomObject solto, que no 5.1 nem tem .Count.
 function Catalogo([string]$nome) {
-    $p = Join-Path $app $nome
+    $p = Join-Path $pastaCatalogo $nome
     if (-not (Test-Path -LiteralPath $p)) { return ,@() }
     return ,@(Import-Csv -LiteralPath $p)
 }
 
-function Existe([string]$nome) { Test-Path -LiteralPath (Join-Path $app $nome) }
+function Existe([string]$nome) { Test-Path -LiteralPath (Join-Path $pastaCatalogo $nome) }
 
 # Nome com acento montado por codigo: o script fica em ASCII, como os outros.
 $acentuado = 'Relat{0}rio a{1}{2}o.docx' -f [char]0x00F3, [char]0x00E7, [char]0x00E3
 $validos   = @('contrato.pdf', 'Financeiro\Fechamento 2026.XLSX', 'Financeiro\relatorio [final].docx', "RH\$acentuado")
 
 try {
-    New-Item -ItemType Directory -Force -Path $app, $raiz, $fora | Out-Null
+    New-Item -ItemType Directory -Force -Path $app, $raiz, $fora, $pastaCatalogo | Out-Null
     Copy-Item -LiteralPath $origem -Destination $app
+    Copy-Item -LiteralPath (Join-Path (Split-Path $origem -Parent) 'Indice-Local.ps1') -Destination $app
 
     Write-Host 'Sem config.json'
     Confere ((Rodar) -eq 1) 'sai com codigo 1'
@@ -76,10 +80,12 @@ try {
     Arquivo '.git\config'
     Set-Content -LiteralPath (Join-Path $fora 'fora.txt') -Value 'x'
     New-Item -ItemType Junction -Path $juncao -Target $fora | Out-Null
-    Set-Content -LiteralPath (Join-Path $app 'indice.tmp.99999.csv') -Value 'abandonado'
+    Set-Content -LiteralPath (Join-Path $pastaCatalogo 'indice.tmp.99999.csv') -Value 'abandonado'
     Configurar @($raiz)
 
     Confere ((Rodar) -eq 0) 'sai com codigo 0'
+    Confere (-not (Test-Path -LiteralPath (Join-Path $app 'indice.csv'))) 'nao deixa catalogo junto ao script'
+    Confere ((Get-Acl -LiteralPath $pastaCatalogo).AreAccessRulesProtected) 'catalogo sem ACL herdada'
     $cat = Catalogo 'indice.csv'
     $nomes = @($cat | ForEach-Object { $_.Nome } | Sort-Object)
     $esperados = @($validos | ForEach-Object { Split-Path $_ -Leaf } | Sort-Object)
@@ -98,7 +104,7 @@ try {
     Confere ((Rodar) -eq 2) 'sai com codigo 2'
     Confere ((Catalogo 'indice.csv').Count -eq 4) 'mantem o catalogo antigo'
     Confere ((Catalogo 'indice.parcial.csv').Count -eq 1) 'guarda o resultado em indice.parcial.csv'
-    Confere (@(Get-ChildItem -LiteralPath $app -Filter 'indice.tmp.*.csv').Count -eq 0) 'nao deixa temporario'
+    Confere (@(Get-ChildItem -LiteralPath $pastaCatalogo -Filter 'indice.tmp.*.csv').Count -eq 0) 'nao deixa temporario'
 
     Write-Host 'Uma das pastas nao responde'
     $validos | ForEach-Object { Arquivo $_ }
@@ -116,6 +122,7 @@ try {
     Confere (-not (Existe 'indice.parcial.csv')) 'apaga o parcial da falha anterior'
 }
 finally {
+    $env:LOCALAPPDATA = $localAppDataAnterior
     # Tira a juncao antes: assim a limpeza nunca atravessa para o alvo.
     if (Test-Path -LiteralPath $juncao) { [IO.Directory]::Delete($juncao) }
     if (Test-Path -LiteralPath $base) { Remove-Item -LiteralPath $base -Recurse -Force }
